@@ -1,0 +1,37 @@
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local runtime data and customer records
+/accounts.json
+/token_cache.json
+/devices.json
+/glory.json
+/clan_history.json
+/clan_state.json
+/users.json
+/coupons.json
+/notices.json
+/settings.json
+/data/*.json
+/teams/*.json
+*.sqlite
+*.sqlite3
+*.db
+*.log
+logs/
+
+# Generated and local development files
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.vscode/

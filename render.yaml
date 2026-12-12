@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: rdx-giv-d-glory
+    runtime: python
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python app.py
+    healthCheckPath: /
+    disk:
+      name: rdx-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /var/data
+      - key: RDX_DATA_DIR
+        value: /var/data
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: OWNER_PASSWORD
+        sync: false
+      - key: RDX_CLIENT_SECRET
+        sync: false
+      - key: RDX_AES_KEY_HEX
+        sync: false
+      - key: RDX_AES_IV_HEX
+        sync: false
+      - key: RDX_KEYSTREAM_HEX
+        sync: false
+      - key: RDX_URL_TOKEN_GRANT
+        sync: false
+      - key: RDX_PASSWORD_BASE
+        sync: false
