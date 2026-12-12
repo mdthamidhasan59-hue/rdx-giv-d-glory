@@ -1,6 +1,6 @@
-# ZX24 — RDX Giv-D-Glory
+# RDX
 
-ZX24 is a Python `aiohttp` web application with HTML, CSS, and JavaScript frontend assets. It uses JSON files for application state and includes Firebase-backed Google sign-in.
+RDX is a Python `aiohttp` web application with HTML, CSS, and JavaScript frontend assets. It uses JSON files for application state and includes Firebase-backed Google sign-in.
 
 ## Requirements
 
