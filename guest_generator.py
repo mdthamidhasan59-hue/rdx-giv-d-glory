@@ -21,7 +21,9 @@ import os
 import uuid
 import threading
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from math import ceil
 from typing import Dict, Optional, List, Any, Tuple
 
 from Crypto.Cipher import AES
@@ -210,7 +212,7 @@ def _acquire_direct_register_slot() -> Tuple[bool, int]:
         with _DIRECT_REG_LOCK:
             now = time.time()
             if _DIRECT_COOLDOWN_UNTIL > now:
-                return False, max(1, int(_DIRECT_COOLDOWN_UNTIL - now))
+                return False, max(1, ceil(_DIRECT_COOLDOWN_UNTIL - now))
             if _DIRECT_STRIKES > 0 and (now - _DIRECT_LAST_429) > 90.0:
                 _DIRECT_STRIKES = 0
             if now < _DIRECT_NEXT_AT:
@@ -223,19 +225,36 @@ def _acquire_direct_register_slot() -> Tuple[bool, int]:
 
 
 def _report_direct_register_429(retry_after_hdr: Optional[str] = None) -> int:
-    """Trigger short, capped circuit breaker on 429 so we fail fast instead of stalling 20 mins."""
+    """Apply a cooldown on 429, honoring the upstream Retry-After header."""
     global _DIRECT_NEXT_AT, _DIRECT_STRIKES, _DIRECT_LAST_429, _DIRECT_COOLDOWN_UNTIL
     with _DIRECT_REG_LOCK:
         now = time.time()
         _DIRECT_STRIKES = min(4, _DIRECT_STRIKES + 1)
         _DIRECT_LAST_429 = now
-        cd = 12 * (2 ** (_DIRECT_STRIKES - 1))  # 12s, 24s, 48s, 60s max
-        if retry_after_hdr and str(retry_after_hdr).strip().isdigit():
-            cd = max(cd, int(str(retry_after_hdr).strip()))
-        cd = min(90, max(10, cd))
+        cd = 12 * (2 ** (_DIRECT_STRIKES - 1))
+        server_wait = _retry_after_seconds(retry_after_hdr, now)
+        cd = max(min(90, max(10, cd)), server_wait or 0)
         _DIRECT_COOLDOWN_UNTIL = max(_DIRECT_COOLDOWN_UNTIL, now + cd)
         _DIRECT_NEXT_AT = max(_DIRECT_NEXT_AT, _DIRECT_COOLDOWN_UNTIL)
-        return int(_DIRECT_COOLDOWN_UNTIL - now)
+        return max(1, ceil(_DIRECT_COOLDOWN_UNTIL - now))
+
+
+def _retry_after_seconds(value: Optional[str], now: float) -> Optional[int]:
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    if raw.isascii() and raw.isdigit():
+        try:
+            return int(raw)
+        except ValueError:
+            return None
+    try:
+        retry_at = parsedate_to_datetime(raw)
+        if retry_at.tzinfo is None:
+            retry_at = retry_at.replace(tzinfo=timezone.utc)
+        return max(0, ceil(retry_at.timestamp() - now))
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
 
 
 def _report_direct_register_ok() -> None:
@@ -317,7 +336,7 @@ reload_proxies()
 
 def get_cooldown_remaining() -> int:
     with _DIRECT_REG_LOCK:
-        rem = int(_DIRECT_COOLDOWN_UNTIL - time.time())
+        rem = ceil(_DIRECT_COOLDOWN_UNTIL - time.time())
         return max(0, rem)
 
 
@@ -801,7 +820,7 @@ class GarenaClient:
                 allowed, rem = _acquire_direct_register_slot()
                 if not allowed:
                     self.last_rate_limited = True
-                    self.last_error = f"Rate-limited (429): wait {rem}s or configure proxies"
+                    self.last_error = f"Rate-limited (429): wait at least {rem}s before trying again"
                     return None
                 with _DIRECT_SEM:
                     res_uid, retry_after = self._send_register_once(
