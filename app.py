@@ -4808,6 +4808,16 @@ async def main():
                     print_success(f"Autoloaded squad bot UID: {uid} | Clan: {clan}")
                     await asyncio.sleep(0.08)
 
+    watchdog_task = asyncio.create_task(bot_watchdog_loop())
+    try:
+        while True:
+            await asyncio.sleep(3600)
+    finally:
+        watchdog_task.cancel()
+        housekeeping_task.cancel()
+        await runner.cleanup()
+
+
 async def bot_watchdog_loop():
     """Automatically restarts any bot that goes OFFLINE, errors out, or stalls
     before reaching 10,000 matches, using a clean state reset."""
@@ -4881,16 +4891,6 @@ async def bot_watchdog_loop():
         except Exception as e:
             bot_state.log(f"[WATCHDOG] Error: {e}", "error")
             await asyncio.sleep(5)
-
-
-    try:
-        watchdog_task = asyncio.create_task(bot_watchdog_loop())
-        while True:
-            await asyncio.sleep(3600)
-    finally:
-        watchdog_task.cancel()
-        housekeeping_task.cancel()
-        await runner.cleanup()
 
 
 if __name__ == "__main__":
